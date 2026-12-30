@@ -34,6 +34,8 @@ struct Settings
     float  yinThreshold = 0.15f;  // lower = stricter about what counts as pitched
 };
 
+constexpr double pi = 3.14159265358979323846;
+
 inline double midiToHz (double note)   { return 440.0 * std::pow (2.0, (note - 69.0) / 12.0); }
 inline double hzToMidi (double hz)     { return 69.0 + 12.0 * std::log2 (hz / 440.0); }
 
@@ -218,8 +220,8 @@ private:
         for (int k = 0; k < taps; ++k)
         {
             const int m = k - half;
-            const double sinc = m == 0 ? 2.0 * cutoff : std::sin (2.0 * M_PI * cutoff * m) / (M_PI * m);
-            const double w = 0.54 - 0.46 * std::cos (2.0 * M_PI * k / (taps - 1));
+            const double sinc = m == 0 ? 2.0 * cutoff : std::sin (2.0 * pi * cutoff * m) / (pi * m);
+            const double w = 0.54 - 0.46 * std::cos (2.0 * pi * k / (taps - 1));
             h[(size_t) k] = (float) (sinc * w);
             sum += h[(size_t) k];
         }

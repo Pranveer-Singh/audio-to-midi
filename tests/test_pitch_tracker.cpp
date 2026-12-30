@@ -19,7 +19,7 @@ static std::vector<float> render (const std::vector<int>& melody, double noteSec
         {
             const double t = i / sr;
             double s = 0.0;
-            for (int h = 1; h <= 5; ++h) s += std::sin (2.0 * M_PI * hz * h * t) / h;
+            for (int h = 1; h <= 5; ++h) s += std::sin (2.0 * a2m::pi * hz * h * t) / h;
             const double env = std::min (1.0, std::min (i, n - i) / (0.005 * sr));
             out.push_back ((float) (0.3 * s * env));
         }
