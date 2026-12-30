@@ -1,5 +1,7 @@
 # Audio To MIDI
 
+[![Build plugin](https://github.com/Pranveer-Singh/audio-to-midi/actions/workflows/build.yml/badge.svg)](https://github.com/Pranveer-Singh/audio-to-midi/actions/workflows/build.yml)
+
 A VST3 plugin for Windows that turns a recording into MIDI. Load an MP3, WAV, FLAC, AIFF or Ogg file, and it finds the melody and draws it as a piano roll. Drag the MIDI straight into FL Studio's playlist or channel rack, or save it as a .mid file.
 
 It is written in C++ with the JUCE framework.
