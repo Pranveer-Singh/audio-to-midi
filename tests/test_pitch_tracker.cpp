@@ -84,6 +84,43 @@ static void testStereoAndRange()
         CHECK (n.midiNote >= 60, "note %d is below the lowest allowed note", n.midiNote);
 }
 
+// The same note played four times with no silence in between, each hit fading out before the next.
+static void testRepeatedNotes()
+{
+    const double sr = 44100.0;
+    const double hz = a2m::midiToHz (60);
+    std::vector<float> audio;
+    for (int hit = 0; hit < 4; ++hit)
+    {
+        const int n = (int) (0.4 * sr);
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = i / sr;
+            double s = 0.0;
+            for (int h = 1; h <= 5; ++h) s += std::sin (2.0 * a2m::pi * hz * h * t) / h;
+            const double attack = std::min (1.0, i / (0.005 * sr));
+            const double decay = std::pow (10.0, -18.0 * t / 0.4 / 20.0);   // falls 18 dB per hit
+            audio.push_back ((float) (0.3 * s * attack * decay));
+        }
+    }
+    const float* ch[] = { audio.data() };
+    a2m::PitchTracker tracker;
+
+    auto notes = tracker.analyse (ch, 1, (int64_t) audio.size(), sr, a2m::Settings{});
+    CHECK (notes.size() == 4, "repeated C4: expected 4 notes, got %zu", notes.size());
+    for (size_t i = 0; i < notes.size(); ++i)
+    {
+        CHECK (notes[i].midiNote == 60, "repeated note %zu is %d, expected 60", i, notes[i].midiNote);
+        CHECK (std::abs (notes[i].startSec - i * 0.4) < 0.05, "repeated note %zu starts at %.3f s, expected %.2f s",
+               i, notes[i].startSec, i * 0.4);
+    }
+
+    a2m::Settings off;
+    off.reattackDb = 0.0f;
+    notes = tracker.analyse (ch, 1, (int64_t) audio.size(), sr, off);
+    CHECK (notes.size() == 1, "with re-attack off: expected 1 long note, got %zu", notes.size());
+}
+
 int main()
 {
     testMelody (44100.0);
@@ -91,6 +128,7 @@ int main()
     testMelody (96000.0);
     testSilenceAndNoise();
     testStereoAndRange();
+    testRepeatedNotes();
     if (failures == 0) std::printf ("All pitch tracker tests passed\n");
     return failures == 0 ? 0 : 1;
 }

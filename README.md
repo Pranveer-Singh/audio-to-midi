@@ -26,7 +26,7 @@ The MIDI file uses the project tempo, so the notes line up with the playlist gri
 
 ## How it works
 
-The audio is mixed to mono and resampled to about 11 kHz. Every 10 ms the YIN pitch detector looks for the repeating period of the waveform, which gives a pitch and a confidence. Quiet or unclear frames are skipped. The pitches are rounded to the nearest note, smoothed with a median filter, then joined into notes, and loudness becomes note velocity.
+The audio is mixed to mono and resampled to about 11 kHz. Every 10 ms the YIN pitch detector looks for the repeating period of the waveform, which gives a pitch and a confidence. Quiet or unclear frames are skipped. The pitches are rounded to the nearest note, smoothed with a median filter, then joined into notes. When the level dips and comes back up on the same pitch, that starts a new note, so a note played several times in a row stays separate. Loudness becomes note velocity.
 
 The tracker is in Source/PitchTracker.h and does not depend on JUCE, so it has its own tests in tests/test_pitch_tracker.cpp. GitHub Actions runs the tests on Linux and then builds the Windows plugin.
 

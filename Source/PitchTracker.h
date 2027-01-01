@@ -32,6 +32,7 @@ struct Settings
     float  gateDb       = -45.0f; // frames quieter than this are treated as silence
     float  minNoteMs    = 60.0f;  // shorter notes are dropped
     float  yinThreshold = 0.15f;  // lower = stricter about what counts as pitched
+    float  reattackDb   = 6.0f;   // a rise this big after a dip starts a new note (0 = off)
 };
 
 constexpr double pi = 3.14159265358979323846;
@@ -112,31 +113,67 @@ public:
         std::vector<int> smooth = medianFilter (rounded, 5);
         const int minFrames = std::max (1, (int) std::lround (s.minNoteMs / 1000.0 / hopSec));
 
+        // Runs of the same note, split again where the level dips and comes back up, so a
+        // note played several times in a row becomes several notes instead of one long one.
+        struct Segment { size_t start, len; int note; bool reattack; };
+        std::vector<Segment> segments;
+
         size_t i = 0;
         while (i < smooth.size())
         {
             if (smooth[i] < 0) { ++i; continue; }
             size_t j = i;
-            double dbSum = 0.0;
-            while (j < smooth.size() && smooth[j] == smooth[i]) { dbSum += frameDb[j]; ++j; }
-            const size_t len = j - i;
-            if ((int) len >= minFrames)
-            {
-                Note n;
-                // The frame's analysis window is centred window/2 samples in.
-                n.startSec  = i * hopSec + 0.5 * window / sr;
-                n.lengthSec = len * hopSec;
-                n.midiNote  = smooth[i];
-                n.velocity  = dbToVelocity ((float) (dbSum / (double) len), s.gateDb);
+            while (j < smooth.size() && smooth[j] == smooth[i]) ++j;
 
-                // Join with the previous note if it is the same pitch and only a tiny gap apart.
-                if (! notes.empty() && notes.back().midiNote == n.midiNote
-                    && n.startSec - (notes.back().startSec + notes.back().lengthSec) < 2.0 * hopSec)
-                    notes.back().lengthSec = n.startSec + n.lengthSec - notes.back().startSec;
-                else
-                    notes.push_back (n);
+            size_t segStart = i;
+            bool reattack = false;
+            if (s.reattackDb > 0.0f)
+            {
+                // peak: loudest frame of the current note so far. low: quietest frame since then.
+                float peak = frameDb[i], low = frameDb[i];
+                size_t lowIdx = i;
+                for (size_t k = i + 1; k < j; ++k)
+                {
+                    const float db = frameDb[k];
+                    if (peak - low >= s.reattackDb && db - low >= s.reattackDb
+                        && (int) (lowIdx - segStart) >= minFrames)
+                    {
+                        segments.push_back ({ segStart, lowIdx - segStart, smooth[i], reattack });
+                        segStart = lowIdx;
+                        reattack = true;
+                        peak = low = db;
+                        lowIdx = k;
+                    }
+                    else if (db > peak) { peak = low = db; lowIdx = k; }
+                    else if (db < low)  { low = db; lowIdx = k; }
+                }
             }
+            segments.push_back ({ segStart, j - segStart, smooth[i], reattack });
             i = j;
+        }
+
+        for (const auto& seg : segments)
+        {
+            if ((int) seg.len < minFrames)
+                continue;
+
+            double dbSum = 0.0;
+            for (size_t k = seg.start; k < seg.start + seg.len; ++k) dbSum += frameDb[k];
+
+            Note n;
+            // The frame's analysis window is centred window/2 samples in.
+            n.startSec  = seg.start * hopSec + 0.5 * window / sr;
+            n.lengthSec = seg.len * hopSec;
+            n.midiNote  = seg.note;
+            n.velocity  = dbToVelocity ((float) (dbSum / (double) seg.len), s.gateDb);
+
+            // Join with the previous note if it is the same pitch and only a tiny gap apart,
+            // unless this one is a deliberate re-attack.
+            if (! seg.reattack && ! notes.empty() && notes.back().midiNote == n.midiNote
+                && n.startSec - (notes.back().startSec + notes.back().lengthSec) < 2.0 * hopSec)
+                notes.back().lengthSec = n.startSec + n.lengthSec - notes.back().startSec;
+            else
+                notes.push_back (n);
         }
 
         if (progress) progress (1.0f);
